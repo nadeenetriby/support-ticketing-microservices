@@ -1,0 +1,99 @@
+# Development stack with NODE_ENV=development and source volume mounts for hot reload.
+# Run: docker compose -f docker-compose.dev.yml --project-name ticketing-dev up --build
+#
+# Backend images: node:20-alpine. Frontend dev: Vite on port 5173. Database: mongo:7.
+# Use docker-compose.test.yml (isolated ports) and docker-compose.prod.yml (3020/4020/…)
+# when you need multiple environments at once.
+
+name: ticketing-dev
+
+services:
+  mongo:
+    image: mongo:7
+    ports:
+      - "27017:27017"
+    volumes:
+      - mongo_data_dev:/data/db
+
+  ticket-service:
+    build:
+      context: ./ticket-service
+      dockerfile: Dockerfile.dev
+    ports:
+      - "3000:3000"
+    environment:
+      PORT: 3000
+      MONGODB_URI: mongodb://mongo:27017/ticketdb
+      NODE_ENV: development
+      NOTIFICATION_SERVICE_URL: http://notification-service:5000
+    volumes:
+      - ./ticket-service/src:/app/src
+    depends_on:
+      - mongo
+
+  notification-service:
+    build:
+      context: ./notification-service
+      dockerfile: Dockerfile.dev
+    ports:
+      - "5000:5000"
+    environment:
+      PORT: 5000
+      NODE_ENV: development
+    volumes:
+      - ./notification-service/src:/app/src
+    depends_on:
+      - ticket-service
+
+  support-service:
+    build:
+      context: ./support-service
+      dockerfile: Dockerfile.dev
+    ports:
+      - "4000:4000"
+    environment:
+      PORT: 4000
+      TICKET_SERVICE_URL: http://ticket-service:3000
+      NOTIFICATION_SERVICE_URL: http://notification-service:5000
+      NODE_ENV: development
+    volumes:
+      - ./support-service/src:/app/src
+    depends_on:
+      - ticket-service
+      - notification-service
+
+  reporting-service:
+    build:
+      context: ./reporting-service
+      dockerfile: Dockerfile.dev
+    ports:
+      - "6000:6000"
+    environment:
+      PORT: 6000
+      TICKET_SERVICE_URL: http://ticket-service:3000
+      NODE_ENV: development
+    volumes:
+      - ./reporting-service/src:/app/src
+    depends_on:
+      - ticket-service
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile.dev
+    ports:
+      - "5173:5173"
+    environment:
+      NODE_ENV: development
+    volumes:
+      - ./frontend/src:/app/src
+      - ./frontend/public:/app/public
+      - ./frontend/index.html:/app/index.html
+      - ./frontend/vite.config.js:/app/vite.config.js
+    depends_on:
+      - ticket-service
+      - support-service
+      - notification-service
+
+volumes:
+  mongo_data_dev:

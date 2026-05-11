@@ -1,0 +1,9 @@
+# Shared non-secret configuration for backend services (URLs, runtime mode).
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: ticketing-config
+data:
+  NODE_ENV: production
+  TICKET_SERVICE_URL: http://ticket-service:3000
+  NOTIFICATION_SERVICE_URL: http://notification-service:5000

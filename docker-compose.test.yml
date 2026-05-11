@@ -1,0 +1,102 @@
+# Test stack: NODE_ENV=test, isolated ports, separate Mongo database.
+# Run alongside dev/prod: docker compose -f docker-compose.test.yml --project-name ticketing-test up --build
+#
+# Host ports (no overlap with default dev 3000/4000/5000/6000/5173/27017 or prod mapping below):
+#   Mongo 27018, Ticket 3010, Support 4010, Notification 5010, Reporting 6010, Vite 5183
+
+name: ticketing-test
+
+services:
+  mongo:
+    image: mongo:7
+    ports:
+      - "27018:27017"
+    volumes:
+      - mongo_data_test:/data/db
+
+  ticket-service:
+    build:
+      context: ./ticket-service
+      dockerfile: Dockerfile.dev
+    ports:
+      - "3010:3000"
+    environment:
+      PORT: 3000
+      MONGODB_URI: mongodb://mongo:27017/ticketdb_test
+      NODE_ENV: test
+      NOTIFICATION_SERVICE_URL: http://notification-service:5000
+    volumes:
+      - ./ticket-service/src:/app/src
+    depends_on:
+      - mongo
+
+  notification-service:
+    build:
+      context: ./notification-service
+      dockerfile: Dockerfile.dev
+    ports:
+      - "5010:5000"
+    environment:
+      PORT: 5000
+      NODE_ENV: test
+    volumes:
+      - ./notification-service/src:/app/src
+    depends_on:
+      - ticket-service
+
+  support-service:
+    build:
+      context: ./support-service
+      dockerfile: Dockerfile.dev
+    ports:
+      - "4010:4000"
+    environment:
+      PORT: 4000
+      TICKET_SERVICE_URL: http://ticket-service:3000
+      NOTIFICATION_SERVICE_URL: http://notification-service:5000
+      NODE_ENV: test
+    volumes:
+      - ./support-service/src:/app/src
+    depends_on:
+      - ticket-service
+      - notification-service
+
+  reporting-service:
+    build:
+      context: ./reporting-service
+      dockerfile: Dockerfile.dev
+    ports:
+      - "6010:6000"
+    environment:
+      PORT: 6000
+      TICKET_SERVICE_URL: http://ticket-service:3000
+      NODE_ENV: test
+    volumes:
+      - ./reporting-service/src:/app/src
+    depends_on:
+      - ticket-service
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile.dev
+    ports:
+      - "5183:5173"
+    environment:
+      NODE_ENV: test
+      VITE_TICKET_SERVICE_URL: http://localhost:3010
+      VITE_SUPPORT_SERVICE_URL: http://localhost:4010
+      VITE_NOTIFICATION_SERVICE_URL: http://localhost:5010
+      VITE_REPORTING_SERVICE_URL: http://localhost:6010
+    volumes:
+      - ./frontend/src:/app/src
+      - ./frontend/public:/app/public
+      - ./frontend/index.html:/app/index.html
+      - ./frontend/vite.config.js:/app/vite.config.js
+    depends_on:
+      - ticket-service
+      - support-service
+      - notification-service
+
+volumes:
+  mongo_data_test:
